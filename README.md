@@ -4,7 +4,7 @@
 
 Agregador de noticias deportivas que se actualiza solo, con el fútbol como protagonista.
 
-**Desarrolladores:** Juan David Jauregui · Andres Mendez
+**Desarrolladores:** Juan David Jauregui Zarate · Andres Mendez
 
 ## Cómo ejecutarlo
 
