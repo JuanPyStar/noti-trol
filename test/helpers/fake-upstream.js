@@ -23,16 +23,22 @@ function instalar(opciones = {}) {
     caidas: new Set(opciones.caidas || []),// ids de feeds que responden 503
     espnCaida: false,
     restaurar() { globalThis.fetch = original; },
-    reiniciar() { this.llamadas.length = 0; this.caidas.clear(); this.espnCaida = false; }
+    articuloCaido: false,
+    reiniciar() { this.llamadas.length = 0; this.caidas.clear(); this.espnCaida = false; this.articuloCaido = false; }
   };
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = async (url, init) => {
     url = String(url);
-    // Las peticiones de la propia prueba hacia el servidor local sí van a la red real
-    if (url.startsWith('http://127.0.0.1') || url.startsWith('http://localhost')) return original(url);
+    // Las peticiones de la propia prueba hacia el servidor local sí van a la red real (con método, cabeceras y cuerpo)
+    if (url.startsWith('http://127.0.0.1') || url.startsWith('http://localhost')) return original(url, init);
     estado.llamadas.push(url);
     if (url.startsWith('https://site.api.espn.com/')) {
       if (estado.espnCaida) return new Response('caído', { status: 503 });
       return Response.json({ fuente: 'espn-falso', url });
+    }
+    // páginas de las noticias (texto completo para el blog)
+    if (url.startsWith('https://diario.test/')) {
+      if (estado.articuloCaido) return new Response('caído', { status: 503 });
+      return new Response(`<html><body><article><p>Texto completo de ${url} con detalles del partido y declaraciones.</p></article></body></html>`, { headers: { 'content-type': 'text/html; charset=utf-8' } });
     }
     const i = FEEDS.findIndex(f => f.url === url);
     if (i === -1) return new Response('no encontrado', { status: 404 });

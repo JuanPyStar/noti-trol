@@ -8,6 +8,9 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { FEEDS, parseFeed, merge } = require('./feeds.js');
+const { abrirBD } = require('./db.js');
+const auth = require('./auth.js');
+const blog = require('./blog.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = __dirname;
@@ -120,11 +123,103 @@ function serveStatic(url, res) {
   });
 }
 
+/* ---------- cuentas, noticia completa y comentarios (SQLite) ---------- */
+// la base se abre al primer uso; NOTITROL_DB=':memory:' en pruebas. .data/ no se sirve (ruta oculta) ni se versiona
+let db = null;
+const bd = () => db || (db = abrirBD(process.env.NOTITROL_DB || path.join(ROOT, '.data', 'noti-trol.db')));
+const MAX_CUERPO = 8 * 1024, MAX_PAGINA = 3 * 1024 * 1024;
+const json = (res, code, obj) => send(res, code, JSON.stringify(obj), MIME['.json'], { 'Cache-Control': 'no-store' });
+
+function leerJson(req) {
+  return new Promise((resolve, reject) => {
+    const partes = []; let total = 0;
+    req.on('data', c => { total += c.length; if (total <= MAX_CUERPO) partes.push(c); });
+    req.on('error', reject);
+    req.on('end', () => {
+      if (total > MAX_CUERPO) return reject(auth.errorHttp(400, 'Cuerpo demasiado grande'));
+      try { resolve(JSON.parse(Buffer.concat(partes).toString('utf8') || '{}')); } catch { reject(auth.errorHttp(400, 'JSON inválido')); }
+    });
+  });
+}
+
+function tokenDe(req) {
+  const m = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || '');
+  return m ? m[1] : '';
+}
+const usuarioDe = req => auth.usuarioPorToken(bd(), tokenDe(req));
+
+async function rutaRegistro(req, res) {
+  return json(res, 201, { usuario: auth.registrar(bd(), await leerJson(req)) });
+}
+async function rutaLogin(req, res) {
+  const s = auth.iniciarSesion(bd(), await leerJson(req));
+  return s ? json(res, 200, s) : json(res, 401, { error: 'Correo o contraseña incorrectos' });
+}
+async function rutaYo(req, res) {
+  const u = usuarioDe(req);
+  return u ? json(res, 200, { usuario: u }) : json(res, 401, { error: 'Sesión no válida' });
+}
+async function rutaLogout(req, res) {
+  auth.cerrarSesion(bd(), tokenDe(req));
+  return json(res, 200, { ok: true });
+}
+
+// descarga la página original de la noticia (solo enlaces que vinieron de los RSS: evita SSRF)
+async function descargarArticulo(item) {
+  try {
+    const r = await fetch(item.link, { headers: { 'User-Agent': UA, Accept: 'text/html' }, signal: AbortSignal.timeout(9000), redirect: 'follow' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const buf = Buffer.from(await r.arrayBuffer()).subarray(0, MAX_PAGINA);
+    const enc = (/charset=([\w-]+)/i.exec(r.headers.get('content-type') || '') || [])[1] || 'utf-8';
+    let html;
+    try { html = new TextDecoder(enc.toLowerCase()).decode(buf); } catch { html = buf.toString('utf8'); }
+    return blog.extraerArticulo(html);
+  } catch {
+    return { parrafos: [], autor: '', imagen: '' }; // la vista muestra el resumen y el enlace al diario
+  }
+}
+
+async function rutaArticulo(req, res, url) {
+  const id = url.searchParams.get('id') || '';
+  if (!/^[a-z0-9]{1,13}$/.test(id)) return json(res, 400, { error: 'id inválido' });
+  let art = blog.obtenerArticulo(bd(), id);
+  if (!art?.parrafos.length) {
+    const item = (await getNews()).items.find(i => i.id === id);
+    if (!item && !art) return json(res, 404, { error: 'Noticia no encontrada' });
+    // shortcut: si el diario no deja extraer el texto, se reintenta en cada apertura; poner un tiempo de espera si molesta
+    if (item) { blog.guardarArticulo(bd(), item, await descargarArticulo(item)); art = blog.obtenerArticulo(bd(), id); }
+  }
+  return json(res, 200, { articulo: art, comentarios: blog.listarComentarios(bd(), id) });
+}
+
+async function rutaVerComentarios(req, res, url) {
+  return json(res, 200, { comentarios: blog.listarComentarios(bd(), url.searchParams.get('id') || '') });
+}
+async function rutaComentar(req, res) {
+  const u = usuarioDe(req);
+  if (!u) return json(res, 401, { error: 'Inicia sesión para comentar' });
+  const d = await leerJson(req);
+  return json(res, 201, { comentario: blog.comentar(bd(), String(d.id || ''), u, d.texto) });
+}
+
+const RUTAS = {
+  'POST /api/registro': rutaRegistro, 'POST /api/login': rutaLogin, 'GET /api/yo': rutaYo, 'POST /api/logout': rutaLogout,
+  'GET /api/articulo': rutaArticulo, 'GET /api/comentarios': rutaVerComentarios, 'POST /api/comentarios': rutaComentar
+};
+const RUTAS_API = new Set(Object.keys(RUTAS).map(k => k.split(' ')[1]));
+
+function atender(ruta, req, res, url) {
+  return ruta(req, res, url).catch(e => (e.status ? json(res, e.status, { error: e.message, errores: e.errores }) : json(res, 500, { error: 'Error interno' })));
+}
+
 async function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/api/news') return handleNews(url, res);
   if (url.pathname === '/api/espn') return handleEspn(url, res);
   if (url.pathname === '/api/health') return send(res, 200, JSON.stringify({ ok: true, feeds: FEEDS.length, cachedAt: cache.at }), MIME['.json']);
+  const ruta = RUTAS[req.method + ' ' + url.pathname];
+  if (ruta) return atender(ruta, req, res, url);
+  if (RUTAS_API.has(url.pathname)) return json(res, 405, { error: 'Método no permitido' });
   return serveStatic(url, res);
 }
 

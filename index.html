@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=6">
+<link rel="stylesheet" href="styles.css?v=8">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230a0d12'/><path d='M22 74 46 26h12L34 74z' fill='%23c8ff2e'/><path d='M50 74 74 26h8L58 74z' fill='%23ffffff'/></svg>">
 <script>try{var t=localStorage.getItem('nt-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
@@ -26,6 +26,7 @@
   </span>
   <span class="grow"></span>
   <button id="btnAlerts" class="tb-btn" type="button" aria-pressed="false" title="Avisos de goles en el navegador">🔔<span class="lbl"> Avisos de gol</span></button>
+  <button id="btnCuenta" class="tb-btn" type="button" hidden>👤<span class="lbl"> Entrar</span></button>
   <button id="themeBtn" class="tb-btn" type="button" aria-label="Cambiar tema">☀️ Claro</button>
 </div></div>
 
@@ -156,10 +157,52 @@
   <div class="wrap copy">© <span id="year">2026</span> Noti-Trol · Proyecto académico FESC · Los contenidos pertenecen a sus medios.</div>
 </footer>
 
+<!-- CUENTA: entrar / registrarse -->
+<dialog id="dlgCuenta" class="dlg" aria-labelledby="hCuenta">
+  <button class="dlg-x" type="button" data-cerrar aria-label="Cerrar">✕</button>
+  <form id="fCuenta" class="dlg-form" novalidate>
+    <h2 id="hCuenta">Entrar</h2>
+    <label id="lNombre" hidden>Nombre<input name="nombre" autocomplete="name" minlength="2" maxlength="60"></label>
+    <label>Correo<input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+    <label>Contraseña<input name="clave" type="password" autocomplete="current-password" required minlength="8" maxlength="72"></label>
+    <small id="ayudaClave" class="muted" hidden>Mínimo 8 caracteres, con letras y números.</small>
+    <p class="dlg-err" id="eCuenta" role="alert"></p>
+    <button class="btn" type="submit" id="bCuenta">Entrar</button>
+    <button class="link-btn" type="button" id="swCuenta">¿No tienes cuenta? Regístrate</button>
+  </form>
+</dialog>
+
+<!-- NOTICIA COMPLETA + COMENTARIOS -->
+<dialog id="dlgNota" class="dlg dlg-nota" aria-labelledby="hNota">
+ <div class="lector">
+  <header class="lector-bar">
+    <button class="lector-volver" type="button" data-cerrar>← Volver</button>
+    <span class="lector-marca" aria-hidden="true">NOTI<i>-</i>TROL</span>
+    <a id="notaDiario" class="lector-diario" target="_blank" rel="noopener">Ver en el diario ↗</a>
+    <span class="lector-prog" aria-hidden="true"><span id="notaProg"></span></span>
+  </header>
+  <article id="nota" class="nota" aria-busy="true"></article>
+  <section class="coments" aria-labelledby="hComents">
+    <h2 id="hComents">Comentarios</h2>
+    <ol id="listaComents" class="lista-coments"></ol>
+    <form id="fComent" class="dlg-form" hidden>
+      <label>Tu comentario<textarea name="texto" rows="3" required minlength="2" maxlength="1000"></textarea></label>
+      <p class="dlg-err" id="eComent" role="alert"></p>
+      <button class="btn" type="submit">Publicar</button>
+    </form>
+    <p id="pideLogin" class="muted" hidden><button class="link-btn" type="button" id="bPideLogin">Inicia sesión</button> para comentar.</p>
+  </section>
+  <section class="relacionadas" aria-labelledby="hRel" hidden>
+    <h2 id="hRel">Sigue leyendo</h2>
+    <div id="notaRel" class="rel-grid"></div>
+  </section>
+ </div>
+</dialog>
+
 <div id="toast" class="toast" role="status" hidden></div>
 <button id="toTop" class="to-top" type="button" aria-label="Volver arriba">↑</button>
 
-<script src="feeds.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="feeds.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

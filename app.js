@@ -198,21 +198,23 @@
     for (const i of base) { if (side.length >= 4) break; if (i !== lead && !side.includes(i)) side.push(i); }
     st.heroIds = new Set([lead.id, ...side.map(i => i.id)]);
     $('#hero').innerHTML = `
-      <a class="lead" href="${esc(lead.link)}" target="_blank" rel="noopener">${img(lead.image, lead.sport)}
+      <a class="lead" data-id="${esc(lead.id)}" href="${esc(lead.link)}" target="_blank" rel="noopener">${img(lead.image, lead.sport)}
         <div class="lead-body">${kick(lead, true)}<h1>${esc(lead.title)}</h1>${lead.summary ? `<p>${esc(lead.summary)}</p>` : ''}</div></a>
-      <div class="hero-side">${side.map(i => `<a class="side" href="${esc(i.link)}" target="_blank" rel="noopener">${img(i.image, i.sport)}<div class="side-body">${kick(i)}<h3>${esc(i.title)}</h3></div></a>`).join('')}</div>`;
+      <div class="hero-side">${side.map(i => `<a class="side" data-id="${esc(i.id)}" href="${esc(i.link)}" target="_blank" rel="noopener">${img(i.image, i.sport)}<div class="side-body">${kick(i)}<h3>${esc(i.title)}</h3></div></a>`).join('')}</div>`;
   }
+
+  const cardHtml = (i, fresh) => `
+      <a class="card${fresh ? ' fresh' : ''}" data-id="${esc(i.id)}" href="${esc(i.link)}" target="_blank" rel="noopener">
+        <div class="thumb">${img(i.image, i.sport)}${fresh ? '<span class="kick"><span class="new-dot">NUEVA</span></span>' : ''}</div>
+        <div class="card-b"><h3>${esc(i.title)}</h3>${i.summary ? `<p>${esc(i.summary)}</p>` : ''}
+        <div class="card-meta"><span class="s">${esc(i.source)}${i.sport !== 'futbol' ? ' · ' + SPORT[i.sport].n : (i.tags[0] && TAGN[i.tags[0]] ? ' · ' + TAGN[i.tags[0]] : '')}</span><span class="ago" data-t="${i.date}">${ago(i.date)}</span></div></div>
+      </a>`;
 
   function renderGrid(freshIds) {
     const hideHero = st.cat === 'futbol' && !st.q && !st.src;
     const list = st.items.filter(i => matches(i) && !(hideHero && st.heroIds.has(i.id)));
     const view = list.slice(0, st.shown);
-    $('#grid').innerHTML = view.map(i => `
-      <a class="card${freshIds && freshIds.has(i.id) ? ' fresh' : ''}" href="${esc(i.link)}" target="_blank" rel="noopener">
-        <div class="thumb">${img(i.image, i.sport)}${freshIds && freshIds.has(i.id) ? '<span class="kick"><span class="new-dot">NUEVA</span></span>' : ''}</div>
-        <div class="card-b"><h3>${esc(i.title)}</h3>${i.summary ? `<p>${esc(i.summary)}</p>` : ''}
-        <div class="card-meta"><span class="s">${esc(i.source)}${i.sport !== 'futbol' ? ' · ' + SPORT[i.sport].n : (i.tags[0] && TAGN[i.tags[0]] ? ' · ' + TAGN[i.tags[0]] : '')}</span><span class="ago" data-t="${i.date}">${ago(i.date)}</span></div></div>
-      </a>`).join('');
+    $('#grid').innerHTML = view.map(i => cardHtml(i, freshIds?.has(i.id))).join('');
     $('#empty').hidden = list.length > 0;
     if (!list.length) $('#empty').textContent = 'No hay noticias con ese filtro todavía. Prueba otra búsqueda.';
     $('#moreBtn').hidden = list.length <= st.shown;
@@ -361,6 +363,143 @@
   const tt = $('#toTop');
   addEventListener('scroll', () => { tt.classList.toggle('show', scrollY > 800); if (scrollY < 300 && st.pending.length) applyPending(); }, { passive: true });
   tt.onclick = () => scrollTo({ top: 0, behavior: 'smooth' });
+
+  /* ======================= CUENTA, NOTICIA COMPLETA Y COMENTARIOS (solo con servidor) ======================= */
+  const cuenta = { token: store.get('nt-token') || '', usuario: null, registro: false };
+  async function api(ruta, metodo, cuerpo) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (cuenta.token) headers.Authorization = 'Bearer ' + cuenta.token;
+    const r = await fetch('api/' + ruta, { method: metodo || 'GET', headers, body: cuerpo && JSON.stringify(cuerpo), cache: 'no-store' });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(d.errores?.join(' ') || d.error || 'No se pudo completar'), { status: r.status });
+    return d;
+  }
+  const bc = $('#btnCuenta'), dlgC = $('#dlgCuenta'), fC = $('#fCuenta'), dlgN = $('#dlgNota'), fCom = $('#fComent');
+  $$('.dlg [data-cerrar]').forEach(b => (b.onclick = () => b.closest('dialog').close()));
+  $$('.dlg').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); })); // clic en el fondo cierra
+
+  function pintarCuenta() {
+    const u = cuenta.usuario;
+    bc.innerHTML = '👤<span class="lbl"></span>';
+    bc.lastChild.textContent = u ? ` ${u.nombre} · Salir` : ' Entrar'; // textContent: el nombre nunca se interpreta como HTML
+    bc.setAttribute('aria-label', u ? `Cerrar sesión de ${u.nombre}` : 'Entrar o registrarse');
+    fCom.hidden = !u; $('#pideLogin').hidden = !!u;
+  }
+  function modoCuenta(registro) {
+    cuenta.registro = registro;
+    $('#hCuenta').textContent = $('#bCuenta').textContent = registro ? 'Crear cuenta' : 'Entrar';
+    $('#swCuenta').textContent = registro ? '¿Ya tienes cuenta? Entra' : '¿No tienes cuenta? Regístrate';
+    $('#lNombre').hidden = $('#ayudaClave').hidden = !registro;
+    fC.nombre.required = registro;
+    fC.clave.autocomplete = registro ? 'new-password' : 'current-password';
+    $('#eCuenta').textContent = '';
+  }
+  const abrirCuenta = () => { modoCuenta(false); fC.reset(); dlgC.showModal(); };
+  $('#swCuenta').onclick = () => modoCuenta(!cuenta.registro);
+  $('#bPideLogin').onclick = abrirCuenta;
+  bc.onclick = async () => {
+    if (!cuenta.usuario) return abrirCuenta();
+    try { await api('logout', 'POST'); } catch {} // aunque falle la red, la sesión local se cierra
+    cuenta.token = ''; cuenta.usuario = null; store.set('nt-token', ''); pintarCuenta(); toast('Sesión cerrada.');
+  };
+  fC.onsubmit = async e => {
+    e.preventDefault();
+    if (!fC.reportValidity()) return;
+    const datos = { email: fC.email.value, clave: fC.clave.value }, btn = $('#bCuenta');
+    if (cuenta.registro) datos.nombre = fC.nombre.value;
+    btn.disabled = true; $('#eCuenta').textContent = '';
+    try {
+      if (cuenta.registro) await api('registro', 'POST', datos);
+      const s = await api('login', 'POST', datos);
+      cuenta.token = s.token; cuenta.usuario = s.usuario; store.set('nt-token', s.token);
+      pintarCuenta(); dlgC.close(); toast(`¡Hola, ${s.usuario.nombre}!`);
+    } catch (err) { $('#eCuenta').textContent = err.message; } finally { btn.disabled = false; }
+  };
+
+  let notaActual = '';
+  const fechaLarga = t => new Date(t).toLocaleString('es-CO', { dateStyle: 'long', timeStyle: 'short' });
+  function pintarComentarios(lista) {
+    $('#hComents').textContent = `Comentarios (${lista.length})`;
+    $('#listaComents').innerHTML = lista.length
+      ? lista.map(c => `<li><b>${esc(c.autor)}</b><time datetime="${new Date(c.creado).toISOString()}">${fechaLarga(c.creado)}</time><p>${esc(c.texto)}</p></li>`).join('')
+      : '<li class="muted">Aún no hay comentarios. ¡Sé el primero!</li>';
+  }
+  // frase corta sin puntuación final = intertítulo del diario (p. ej. «Alineación confirmada del Barça»)
+  const esIntertitulo = p => p.length < 90 && !/[.!?…:;,"”»)]$/.test(p);
+  function pintarRelacionadas(id, deporte) {
+    const otras = st.items.filter(i => i.id !== id);
+    const rel = otras.filter(i => i.sport === deporte && i.image).concat(otras.filter(i => i.image)).filter((i, n, l) => l.indexOf(i) === n).slice(0, 3);
+    $('#notaRel').innerHTML = rel.map(i => cardHtml(i)).join('');
+    $('.relacionadas').hidden = !rel.length;
+  }
+  function htmlNota(a) {
+    let ps = a.parrafos;
+    if (!ps.length) ps = a.resumen ? [a.resumen] : [];
+    const min = Math.max(1, Math.round(ps.join(' ').split(/\s+/).length / 220));
+    const cuerpo = ps.map((p, n) => n && esIntertitulo(p) ? `<h2>${esc(p)}</h2>` : `<p>${esc(p)}</p>`).join('')
+      + (a.parrafos.length ? '' : '<p class="muted">El diario no permite mostrar el texto completo aquí.</p>');
+    const dep = SPORT[a.deporte]?.n;
+    return `<header class="nota-cab">
+        <span class="kick"><span class="src">${esc(a.fuente)}</span>${dep ? `<span class="tag">${esc(dep)}</span>` : ''}</span>
+        <h1 id="hNota">${esc(a.titulo)}</h1>
+        ${a.resumen && a.resumen !== ps[0] ? `<p class="nota-entradilla">${esc(a.resumen)}</p>` : ''}
+        <p class="nota-meta">${a.autor ? `Por <b>${esc(a.autor)}</b> · ` : ''}${a.fecha ? `<time datetime="${new Date(a.fecha).toISOString()}">${fechaLarga(a.fecha)}</time> · ` : ''}${min} min de lectura</p>
+      </header>
+      ${a.imagen ? `<figure class="nota-fig"><img src="${esc(a.imagen)}" alt="" referrerpolicy="no-referrer"></figure>` : ''}
+      <div class="nota-cuerpo">${cuerpo}</div>
+      <p class="nota-pie">Fuente original: <a href="${esc(a.enlace)}" target="_blank" rel="noopener">${esc(a.fuente)} ↗</a></p>`;
+  }
+  async function abrirNota(id) {
+    notaActual = id;
+    const nota = $('#nota'), item = st.items.find(i => i.id === id);
+    nota.setAttribute('aria-busy', 'true');
+    nota.innerHTML = `<header class="nota-cab"><h1 id="hNota">${esc(item ? item.title : 'Cargando…')}</h1><p class="muted">Cargando la noticia completa…</p></header>`;
+    $('#listaComents').innerHTML = ''; $('#eComent').textContent = '';
+    $('#notaDiario').href = item ? item.link : '#';
+    pintarRelacionadas(id, item?.sport);
+    if (!dlgN.open) { dlgN.showModal(); history.pushState({ nota: true }, ''); } // atrás del navegador cierra la nota
+    dlgN.scrollTop = 0; $('#notaProg').style.transform = 'scaleX(0)';
+    try {
+      const { articulo: a, comentarios } = await api('articulo?id=' + encodeURIComponent(id));
+      if (notaActual !== id) return; // el usuario abrió otra mientras cargaba
+      $('#notaDiario').href = a.enlace;
+      nota.innerHTML = htmlNota(a);
+      pintarComentarios(comentarios);
+    } catch (err) {
+      nota.innerHTML = `<header class="nota-cab"><h1 id="hNota">No pudimos abrir la noticia</h1><p class="muted">${esc(err.message)}</p></header>`;
+    } finally { nota.setAttribute('aria-busy', 'false'); }
+  }
+  addEventListener('popstate', () => { if (dlgN.open) dlgN.close(); });
+  // cerrar con Volver/Esc/fondo consume la entrada que abrió la nota
+  dlgN.addEventListener('close', () => { if (history.state?.nota) history.back(); });
+  // barra de progreso de lectura
+  dlgN.addEventListener('scroll', () => {
+    const max = dlgN.scrollHeight - dlgN.clientHeight;
+    $('#notaProg').style.transform = `scaleX(${max > 0 ? dlgN.scrollTop / max : 0})`;
+  }, { passive: true });
+  fCom.onsubmit = async e => {
+    e.preventDefault();
+    if (!fCom.reportValidity()) return;
+    const btn = fCom.querySelector('button'); btn.disabled = true; $('#eComent').textContent = '';
+    try {
+      await api('comentarios', 'POST', { id: notaActual, texto: fCom.texto.value });
+      fCom.reset();
+      pintarComentarios((await api('comentarios?id=' + encodeURIComponent(notaActual))).comentarios);
+    } catch (err) {
+      if (err.status === 401) { cuenta.usuario = null; pintarCuenta(); }
+      $('#eComent').textContent = err.message;
+    } finally { btn.disabled = false; }
+  };
+  // con servidor, las noticias se leen completas aquí; Ctrl/Cmd/clic medio siguen abriendo el diario
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[data-id]');
+    if (!a || st.mode !== 'server' || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault(); void abrirNota(a.dataset.id); // abrirNota ya captura sus errores
+  });
+  if (/^https?:/.test(location.protocol)) {
+    bc.hidden = false; pintarCuenta();
+    if (cuenta.token) api('yo').then(d => { cuenta.usuario = d.usuario; pintarCuenta(); }).catch(err => { if (err.status === 401) { cuenta.token = ''; store.set('nt-token', ''); } });
+  }
 
   /* ---------- arranque y ciclos en vivo ---------- */
   loadNews(); loadScores(); loadTable();
