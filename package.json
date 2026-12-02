@@ -13,7 +13,7 @@
     "test:api": "node test/api/run-newman.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22.13"
   },
   "author": "Juan David Jauregui Zarate, Andres Mendez",
   "license": "UNLICENSED",
