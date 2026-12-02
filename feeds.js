@@ -153,6 +153,6 @@
     return out.map(i => (i.date > now ? Object.assign(i, { date: Date.now() }) : i));
   }
 
-  const api = { FEEDS, parseFeed, merge };
+  const api = { FEEDS, parseFeed, merge, stripHtml };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.NTFeeds = api;
 })(typeof self !== 'undefined' ? self : this);
