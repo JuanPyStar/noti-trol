@@ -214,7 +214,7 @@
     const hideHero = st.cat === 'futbol' && !st.q && !st.src;
     const list = st.items.filter(i => matches(i) && !(hideHero && st.heroIds.has(i.id)));
     const view = list.slice(0, st.shown);
-    $('#grid').innerHTML = view.map(i => cardHtml(i, freshIds && freshIds.has(i.id))).join('');
+    $('#grid').innerHTML = view.map(i => cardHtml(i, freshIds?.has(i.id))).join('');
     $('#empty').hidden = list.length > 0;
     if (!list.length) $('#empty').textContent = 'No hay noticias con ese filtro todavía. Prueba otra búsqueda.';
     $('#moreBtn').hidden = list.length <= st.shown;
@@ -371,7 +371,7 @@
     if (cuenta.token) headers.Authorization = 'Bearer ' + cuenta.token;
     const r = await fetch('api/' + ruta, { method: metodo || 'GET', headers, body: cuerpo && JSON.stringify(cuerpo), cache: 'no-store' });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error((d.errores && d.errores.join(' ')) || d.error || 'No se pudo completar'), { status: r.status });
+    if (!r.ok) throw Object.assign(new Error(d.errores?.join(' ') || d.error || 'No se pudo completar'), { status: r.status });
     return d;
   }
   const bc = $('#btnCuenta'), dlgC = $('#dlgCuenta'), fC = $('#fCuenta'), dlgN = $('#dlgNota'), fCom = $('#fComent');
@@ -380,7 +380,8 @@
 
   function pintarCuenta() {
     const u = cuenta.usuario;
-    bc.innerHTML = u ? `👤<span class="lbl"> ${esc(u.nombre)} · Salir</span>` : '👤<span class="lbl"> Entrar</span>';
+    bc.innerHTML = '👤<span class="lbl"></span>';
+    bc.lastChild.textContent = u ? ` ${u.nombre} · Salir` : ' Entrar'; // textContent: el nombre nunca se interpreta como HTML
     bc.setAttribute('aria-label', u ? `Cerrar sesión de ${u.nombre}` : 'Entrar o registrarse');
     fCom.hidden = !u; $('#pideLogin').hidden = !!u;
   }
@@ -431,6 +432,23 @@
     $('#notaRel').innerHTML = rel.map(i => cardHtml(i)).join('');
     $('.relacionadas').hidden = !rel.length;
   }
+  function htmlNota(a) {
+    let ps = a.parrafos;
+    if (!ps.length) ps = a.resumen ? [a.resumen] : [];
+    const min = Math.max(1, Math.round(ps.join(' ').split(/\s+/).length / 220));
+    const cuerpo = ps.map((p, n) => n && esIntertitulo(p) ? `<h2>${esc(p)}</h2>` : `<p>${esc(p)}</p>`).join('')
+      + (a.parrafos.length ? '' : '<p class="muted">El diario no permite mostrar el texto completo aquí.</p>');
+    const dep = SPORT[a.deporte]?.n;
+    return `<header class="nota-cab">
+        <span class="kick"><span class="src">${esc(a.fuente)}</span>${dep ? `<span class="tag">${esc(dep)}</span>` : ''}</span>
+        <h1 id="hNota">${esc(a.titulo)}</h1>
+        ${a.resumen && a.resumen !== ps[0] ? `<p class="nota-entradilla">${esc(a.resumen)}</p>` : ''}
+        <p class="nota-meta">${a.autor ? `Por <b>${esc(a.autor)}</b> · ` : ''}${a.fecha ? `<time datetime="${new Date(a.fecha).toISOString()}">${fechaLarga(a.fecha)}</time> · ` : ''}${min} min de lectura</p>
+      </header>
+      ${a.imagen ? `<figure class="nota-fig"><img src="${esc(a.imagen)}" alt="" referrerpolicy="no-referrer"></figure>` : ''}
+      <div class="nota-cuerpo">${cuerpo}</div>
+      <p class="nota-pie">Fuente original: <a href="${esc(a.enlace)}" target="_blank" rel="noopener">${esc(a.fuente)} ↗</a></p>`;
+  }
   async function abrirNota(id) {
     notaActual = id;
     const nota = $('#nota'), item = st.items.find(i => i.id === id);
@@ -438,27 +456,14 @@
     nota.innerHTML = `<header class="nota-cab"><h1 id="hNota">${esc(item ? item.title : 'Cargando…')}</h1><p class="muted">Cargando la noticia completa…</p></header>`;
     $('#listaComents').innerHTML = ''; $('#eComent').textContent = '';
     $('#notaDiario').href = item ? item.link : '#';
-    pintarRelacionadas(id, item && item.sport);
+    pintarRelacionadas(id, item?.sport);
     if (!dlgN.open) { dlgN.showModal(); history.pushState({ nota: true }, ''); } // atrás del navegador cierra la nota
     dlgN.scrollTop = 0; $('#notaProg').style.transform = 'scaleX(0)';
     try {
       const { articulo: a, comentarios } = await api('articulo?id=' + encodeURIComponent(id));
       if (notaActual !== id) return; // el usuario abrió otra mientras cargaba
-      const ps = a.parrafos.length ? a.parrafos : (a.resumen ? [a.resumen] : []);
-      const min = Math.max(1, Math.round(ps.join(' ').split(/\s+/).length / 220));
-      const cuerpo = ps.map((p, n) => n && esIntertitulo(p) ? `<h2>${esc(p)}</h2>` : `<p>${esc(p)}</p>`).join('')
-        + (a.parrafos.length ? '' : '<p class="muted">El diario no permite mostrar el texto completo aquí.</p>');
-      const dep = (SPORT[a.deporte] || {}).n;
       $('#notaDiario').href = a.enlace;
-      nota.innerHTML = `<header class="nota-cab">
-          <span class="kick"><span class="src">${esc(a.fuente)}</span>${dep ? `<span class="tag">${esc(dep)}</span>` : ''}</span>
-          <h1 id="hNota">${esc(a.titulo)}</h1>
-          ${a.resumen && a.resumen !== ps[0] ? `<p class="nota-entradilla">${esc(a.resumen)}</p>` : ''}
-          <p class="nota-meta">${a.autor ? `Por <b>${esc(a.autor)}</b> · ` : ''}${a.fecha ? `<time datetime="${new Date(a.fecha).toISOString()}">${fechaLarga(a.fecha)}</time> · ` : ''}${min} min de lectura</p>
-        </header>
-        ${a.imagen ? `<figure class="nota-fig"><img src="${esc(a.imagen)}" alt="" referrerpolicy="no-referrer"></figure>` : ''}
-        <div class="nota-cuerpo">${cuerpo}</div>
-        <p class="nota-pie">Fuente original: <a href="${esc(a.enlace)}" target="_blank" rel="noopener">${esc(a.fuente)} ↗</a></p>`;
+      nota.innerHTML = htmlNota(a);
       pintarComentarios(comentarios);
     } catch (err) {
       nota.innerHTML = `<header class="nota-cab"><h1 id="hNota">No pudimos abrir la noticia</h1><p class="muted">${esc(err.message)}</p></header>`;
@@ -466,7 +471,7 @@
   }
   addEventListener('popstate', () => { if (dlgN.open) dlgN.close(); });
   // cerrar con Volver/Esc/fondo consume la entrada que abrió la nota
-  dlgN.addEventListener('close', () => { if (history.state && history.state.nota) history.back(); });
+  dlgN.addEventListener('close', () => { if (history.state?.nota) history.back(); });
   // barra de progreso de lectura
   dlgN.addEventListener('scroll', () => {
     const max = dlgN.scrollHeight - dlgN.clientHeight;
@@ -489,7 +494,7 @@
   document.addEventListener('click', e => {
     const a = e.target.closest('a[data-id]');
     if (!a || st.mode !== 'server' || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-    e.preventDefault(); abrirNota(a.dataset.id);
+    e.preventDefault(); void abrirNota(a.dataset.id); // abrirNota ya captura sus errores
   });
   if (/^https?:/.test(location.protocol)) {
     bc.hidden = false; pintarCuenta();

@@ -2,10 +2,10 @@
  * Contraseñas con scrypt + sal aleatoria; tokens de sesión aleatorios guardados solo como SHA-256.
  */
 'use strict';
-const crypto = require('crypto');
+const crypto = require('node:crypto');
 
 const DURACION_SESION = 7 * 24 * 3600 * 1000; // 7 días
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)*\.[^\s@.]{2,}$/;
 
 function errorHttp(status, mensaje, errores) {
   return Object.assign(new Error(mensaje), { status, errores });

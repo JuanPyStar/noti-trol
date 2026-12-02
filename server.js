@@ -183,7 +183,7 @@ async function rutaArticulo(req, res, url) {
   const id = url.searchParams.get('id') || '';
   if (!/^[a-z0-9]{1,13}$/.test(id)) return json(res, 400, { error: 'id inválido' });
   let art = blog.obtenerArticulo(bd(), id);
-  if (!art || !art.parrafos.length) {
+  if (!art?.parrafos.length) {
     const item = (await getNews()).items.find(i => i.id === id);
     if (!item && !art) return json(res, 404, { error: 'Noticia no encontrada' });
     // shortcut: si el diario no deja extraer el texto, se reintenta en cada apertura; poner un tiempo de espera si molesta

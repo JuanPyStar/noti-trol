@@ -17,8 +17,14 @@ function objetosLd(html) {
   return out;
 }
 
-const nombreDe = a => (Array.isArray(a) ? nombreDe(a[0]) : (a && typeof a === 'object' ? a.name : a) || '');
-const urlDe = i => (Array.isArray(i) ? urlDe(i[0]) : (i && typeof i === 'object' ? i.url : i) || '');
+// JSON-LD trae autor/imagen como texto, objeto o lista de ellos
+function campoLd(v, clave) {
+  if (Array.isArray(v)) return campoLd(v[0], clave);
+  if (v && typeof v === 'object') return v[clave] || '';
+  return v || '';
+}
+const nombreDe = a => campoLd(a, 'name');
+const urlDe = i => campoLd(i, 'url');
 const meta = (html, nombre) => { const m = html.match(new RegExp(`<meta[^>]+(?:property|name)="${nombre}"[^>]+content="([^"]*)"`, 'i')); return m ? stripHtml(m[1]) : ''; };
 
 // pies de foto con crédito («Pedri / Foto: X / AFP») y promos del diario no son texto de la noticia
@@ -44,8 +50,8 @@ function extraerArticulo(html) {
   const parrafos = conCuerpo ? limpiarParrafos(conCuerpo.articleBody.split(/\n+/)) : [];
   return {
     parrafos: parrafos.length ? parrafos : parrafosHtml(html),
-    autor: stripHtml(nombreDe(conAutor && conAutor.author)) || meta(html, 'author'),
-    imagen: urlDe(conImagen && conImagen.image) || meta(html, 'og:image')
+    autor: stripHtml(nombreDe(conAutor?.author)) || meta(html, 'author'),
+    imagen: urlDe(conImagen?.image) || meta(html, 'og:image')
   };
 }
 
@@ -58,7 +64,7 @@ function guardarArticulo(db, item, ext) {
 
 function obtenerArticulo(db, id) {
   const a = db.prepare('SELECT * FROM articulos WHERE id = ?').get(id);
-  return a ? Object.assign({}, a, { parrafos: JSON.parse(a.parrafos) }) : null;
+  return a ? { ...a, parrafos: JSON.parse(a.parrafos) } : null;
 }
 
 function validarComentario(t) {

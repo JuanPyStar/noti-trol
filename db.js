@@ -2,8 +2,8 @@
  * ruta ':memory:' para pruebas; en producción un archivo dentro de .data/ (no se sirve ni se versiona)
  */
 'use strict';
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 
 const ESQUEMA = `
