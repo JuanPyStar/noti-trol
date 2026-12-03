@@ -239,7 +239,7 @@ html:has(.dlg-nota[open]){overflow:hidden}
 .btn{display:inline-block;justify-self:start;background:var(--acc);color:var(--acc-ink);border:0;border-radius:999px;padding:10px 20px;font-weight:700;cursor:pointer;text-decoration:none}
 .btn:disabled{opacity:.6;cursor:progress}
 .btn-sec{background:transparent;color:var(--acc-txt);border:1px solid currentColor;margin-top:8px}
-.lector{min-height:100%;overflow-x:clip;--col:min(680px,calc(100vw - 40px));padding-bottom:64px}
+.lector{min-height:100%;overflow-x:clip;--col:min(820px,calc(100vw - 40px));padding-bottom:64px}
 .lector-bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:16px;padding:10px clamp(16px,3vw,32px);background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .lector-volver,.lector-diario{min-height:44px;display:inline-flex;align-items:center;padding:0 14px;border-radius:999px;font:inherit;font-weight:700;font-size:.9rem;text-decoration:none;cursor:pointer;white-space:nowrap}
 .lector-volver{background:var(--card);color:var(--ink);border:1px solid var(--line)}
@@ -257,10 +257,20 @@ html:has(.dlg-nota[open]){overflow:hidden}
 .nota-meta{margin:0;padding-top:14px;border-top:1px solid var(--line);color:var(--mut);font-size:.88rem}
 .nota-meta b{color:var(--ink)}
 .nota .tag{background:var(--card2);color:var(--ink)}
-.nota-fig{margin:0 calc((var(--col) - min(960px,100vw)) / 2) 32px}
+.nota-fig{margin:0 calc((var(--col) - min(1100px,100vw)) / 2) 32px}
 .nota-fig img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:var(--r);background:var(--card2)}
 .nota-cuerpo{font-size:1.12rem;line-height:1.75;overflow-wrap:break-word}
 .nota-cuerpo p{margin:0 0 1.15em}
+/* HTML extraído del diario: anula anchos fijos y que nada desborde la columna */
+.nota-cuerpo *{max-width:100%;box-sizing:border-box}
+.nota-cuerpo :is(div,section,figure,p,ul,ol,blockquote){width:auto;float:none}
+.nota-cuerpo :is(img,video,iframe){display:block;height:auto;margin:1.4em auto;border-radius:10px}
+.nota-cuerpo iframe{width:100%;aspect-ratio:16/9}
+.nota-cuerpo figure{margin:1.6em 0}
+.nota-cuerpo figcaption{color:var(--mut);font-size:.88rem;margin-top:6px}
+.nota-cuerpo table{display:block;overflow-x:auto;border-collapse:collapse}
+.nota-cuerpo blockquote{margin:1.4em 0;padding-left:16px;border-left:3px solid var(--line);color:var(--mut)}
+.nota-cuerpo :is(ul,ol){padding-left:1.4em}
 .nota-cuerpo>p:first-child{font-size:1.25rem;line-height:1.6;font-weight:500}
 .dlg .nota-cuerpo h2{font-family:var(--fd);font-weight:800;font-size:1.65rem;line-height:1.1;text-transform:none;margin:1.6em 0 .6em;padding-left:14px;border-left:4px solid var(--acc)}
 .nota-pie{margin:28px 0 0;color:var(--mut);font-size:.9rem}

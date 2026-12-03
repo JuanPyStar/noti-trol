@@ -28,11 +28,27 @@ const urlDe = i => campoLd(i, 'url');
 const meta = (html, nombre) => { const m = html.match(new RegExp(`<meta[^>]+(?:property|name)="${nombre}"[^>]+content="([^"]*)"`, 'i')); return m ? stripHtml(m[1]) : ''; };
 
 // pies de foto con crédito («Pedri / Foto: X / AFP») y promos del diario no son texto de la noticia
-const esRuido = p => / \/ [^/]+ \/ [^/]+$/.test(p) || /suscr[ií]bete|newsletter/i.test(p);
+const esRuido = p => / \/ [^/]+ \/ [^/]+$/.test(p) || /suscr[ií]bete|newsletter|únete al canal|recibir alertas al instante/i.test(p);
 
 function limpiarParrafos(lista) {
   const vistos = new Set();
   return lista.map(stripHtml).filter(p => p.length >= MIN_PARRAFO && !esRuido(p) && !vistos.has(p) && vistos.add(p)).slice(0, MAX_PARRAFOS);
+}
+
+// un bloque enorme sin saltos se lee como muro: se parte en párrafos de ~3 oraciones
+const MAX_BLOQUE = 600;
+// algunos diarios (Semana) pegan los párrafos sin espacio: «ocurre.Apenas» → salto entre ambos
+const despegar = t => t.replace(/([a-záéíóúñ0-9)"»”][.!?])(?=[¡¿"«“A-ZÁÉÍÓÚÑ])/g, '$1\n');
+function partirBloques(lista) {
+  return lista.flatMap(t => despegar(t).split('\n')).flatMap(p => {
+    if (p.length <= MAX_BLOQUE) return [p];
+    const oraciones = p.split(/(?<=[.!?])\s+(?=[¡¿"«A-ZÁÉÍÓÚÑ0-9])/), out = [];
+    for (const o of oraciones) {
+      if (out.length && out[out.length - 1].length + o.length < 400) out[out.length - 1] += ' ' + o;
+      else out.push(o);
+    }
+    return out;
+  }).slice(0, MAX_PARRAFOS);
 }
 
 function parrafosHtml(html) {
@@ -47,9 +63,11 @@ function extraerArticulo(html) {
   const conCuerpo = lds.find(o => typeof o.articleBody === 'string' && o.articleBody.trim());
   const conAutor = lds.find(o => o.author);
   const conImagen = lds.find(o => o.image);
-  const parrafos = conCuerpo ? limpiarParrafos(conCuerpo.articleBody.split(/\n+/)) : [];
+  const deLd = conCuerpo ? limpiarParrafos(despegar(conCuerpo.articleBody).split(/\n+/)) : [];
+  // algunos diarios mandan el articleBody sin saltos de línea: si el HTML trae más párrafos, mejor ese
+  const deHtml = deLd.length > 1 ? [] : parrafosHtml(html);
   return {
-    parrafos: parrafos.length ? parrafos : parrafosHtml(html),
+    parrafos: partirBloques(deHtml.length > deLd.length ? deHtml : deLd),
     autor: stripHtml(nombreDe(conAutor?.author)) || meta(html, 'author'),
     imagen: urlDe(conImagen?.image) || meta(html, 'og:image')
   };
@@ -64,7 +82,7 @@ function guardarArticulo(db, item, ext) {
 
 function obtenerArticulo(db, id) {
   const a = db.prepare('SELECT * FROM articulos WHERE id = ?').get(id);
-  return a ? { ...a, parrafos: JSON.parse(a.parrafos) } : null;
+  return a ? { ...a, parrafos: partirBloques(JSON.parse(a.parrafos)) } : null;
 }
 
 function validarComentario(t) {
