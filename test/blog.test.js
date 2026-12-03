@@ -47,6 +47,22 @@ describe('extraerArticulo', () => {
     assert.deepEqual(a.parrafos, [LARGO, vale]);
   });
 
+  test('un articleBody de un solo bloque largo se parte en párrafos por oraciones', () => {
+    const frase = 'El equipo atacó por la banda y el delantero remató fuerte al arco.';
+    const ld = { '@type': 'NewsArticle', articleBody: Array(20).fill(frase).join(' ') };
+    const a = extraerArticulo(`<script type="application/ld+json">${JSON.stringify(ld)}</script>`);
+    assert.ok(a.parrafos.length > 2);
+    assert.ok(a.parrafos.every(p => p.length < 600 && p.endsWith('.')));
+    assert.equal(a.parrafos.join(' '), ld.articleBody);
+  });
+
+  test('separa párrafos que el diario pegó sin espacio, sin romper siglas ni números', () => {
+    const uno = 'El club confirmó la lesión del volante en el entrenamiento de hoy.';
+    const dos = 'Apenas vio la gravedad, el médico pidió exámenes en la clínica (3.5 km).';
+    const ld = { '@type': 'NewsArticle', articleBody: uno + dos };
+    assert.deepEqual(extraerArticulo(`<script type="application/ld+json">${JSON.stringify(ld)}</script>`).parrafos, [uno, dos]);
+  });
+
   test('una página sin texto devuelve una lista vacía', () => {
     assert.deepEqual(extraerArticulo('<html><body></body></html>').parrafos, []);
     assert.deepEqual(extraerArticulo('').parrafos, []);
